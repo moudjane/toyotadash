@@ -25,13 +25,20 @@ class CockpitScreen(carContext: CarContext) : Screen(carContext), DefaultLifecyc
 
     override fun onCreate(owner: LifecycleOwner) {
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(renderer)
-        // No dongle on the car side yet: play the demo drive so there is always something moving.
-        if (DashHub.values.value == null) DashHub.startDemo()
+        // Owns the live OBD session so the cockpit shows real data even with the phone screen
+        // off; it falls back to the demo drive when no dongle is reachable. If the foreground
+        // service can't start, keep a demo going so the cockpit still moves.
+        try {
+            DashService.start(carContext)
+        } catch (e: Exception) {
+            DashHub.startDemoIfIdle()
+        }
         renderer.start()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
         renderer.stop()
+        DashService.stop(carContext)
     }
 
     override fun onGetTemplate(): Template {

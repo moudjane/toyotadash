@@ -38,6 +38,11 @@ object DashHub {
 
     private var demoJob: Job? = null
 
+    /** When a real frame last arrived, so a stand-in demo never clobbers a live feed. */
+    @Volatile
+    private var lastUpdateAt = 0L
+    private const val LIVE_WINDOW_MS = 3_000L
+
     private fun emit(values: DashValues) {
         _values.value = values
         synchronized(historyLock) {
@@ -48,8 +53,19 @@ object DashHub {
 
     /** Push decoded values from the live OBD session. Cancels the stand-in demo. */
     fun update(values: DashValues) {
+        lastUpdateAt = System.currentTimeMillis()
         stopDemo()
         emit(values)
+    }
+
+    /**
+     * Start the demo only if nothing live has fed the hub recently. Used by the car surface and
+     * the service so they never overwrite a real OBD feed (tablet UI or the service itself) with
+     * the fake drive; use [startDemo] to force it.
+     */
+    fun startDemoIfIdle() {
+        if (System.currentTimeMillis() - lastUpdateAt < LIVE_WINDOW_MS) return
+        startDemo()
     }
 
     fun clear() {

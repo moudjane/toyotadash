@@ -28,6 +28,11 @@
     <!-- Debug bridge (ObdBridgeServer) listens on 127.0.0.1: sockets need INTERNET -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Foreground service that keeps the OBD session alive for the Android Auto cockpit. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -68,6 +73,12 @@
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
+
+        <!-- Keeps the OBD reading loop alive while the cockpit is shown, even screen-off. -->
+        <service
+            android:name=".car.DashService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 
 </manifest>
