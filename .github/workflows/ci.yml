@@ -7,20 +7,30 @@ on:
 
 jobs:
   android:
+    name: Android
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Tests du module partagé
+
+      - name: Set up Gradle and cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run shared module tests
         run: ./gradlew :shared:jvmTest
-      - name: Build et lint Android
+
+      - name: Build and lint Android app
         run: ./gradlew :androidApp:assembleDebug :androidApp:lintDebug
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload reports on failure
         if: failure()
+        uses: actions/upload-artifact@v7
         with:
-          name: rapports
+          name: reports
           path: "**/build/reports/"
