@@ -43,7 +43,13 @@ class DashService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startInForeground()
+        // If we can't become a foreground service (OEM restriction, missing permission, …),
+        // never crash the app: stop quietly and let the cockpit run its demo.
+        if (!tryStartForeground()) {
+            DashHub.startDemoIfIdle()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job == null) job = scope.launch { runSession() }
         return START_STICKY
     }
@@ -86,7 +92,8 @@ class DashService : Service() {
         super.onDestroy()
     }
 
-    private fun startInForeground() {
+    /** Becomes a foreground service; returns false (never throws) if the platform refuses. */
+    private fun tryStartForeground(): Boolean = try {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
@@ -99,12 +106,22 @@ class DashService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // The connectedDevice type requires BLUETOOTH_CONNECT to be granted (API 34+); only ask
+        // for it when it is, otherwise the system throws and the process would crash.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasBluetoothConnect()) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
             startForeground(NOTIF_ID, notif)
         }
+        true
+    } catch (e: Exception) {
+        false
     }
+
+    private fun hasBluetoothConnect(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
 
     companion object {
         private const val NOTIF_ID = 42
