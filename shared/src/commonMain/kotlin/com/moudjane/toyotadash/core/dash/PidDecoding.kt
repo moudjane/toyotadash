@@ -5,8 +5,11 @@ import com.moudjane.toyotadash.core.pid.PidDef
 import com.moudjane.toyotadash.core.pid.ToyotaPidDef
 
 /** Decodes the raw answer to a standard Mode 01 PID ([raw] null = no answer). */
-fun decode(pid: PidDef, raw: String?): PidReading {
-    val data  = ElmResponse.extractData(raw, 0x41, pid.command.substring(2).toInt(16))
+fun decode(pid: PidDef, raw: String?): PidReading =
+    decodeData(pid, ElmResponse.extractData(raw, 0x41, pid.command.substring(2).toInt(16)), raw)
+
+/** Decodes a standard PID from its data bytes (e.g. cut out of a multi-PID answer). */
+fun decodeData(pid: PidDef, data: ByteArray?, raw: String?): PidReading {
     val value = data?.let { runCatching { pid.parse(it) }.getOrNull() }
     return PidReading(
         id = pid.command, name = pid.name, unit = pid.unit,

@@ -34,6 +34,8 @@ data class PidDef(
     val unit: String,
     val min: Float = 0f,
     val max: Float = 100f,
+    val bytes: Int = 1,             // data bytes in the answer, to split multi-PID answers
+    val ecu: String = "7DF",        // where to ask: set per car by openSession (7E0 engine, 7E2 hybrid)
     val parse: (ByteArray) -> Float
 )
 
@@ -88,6 +90,7 @@ object StandardPids {
     val ENGINE_RPM = PidDef(
         command = "010C", name = "Engine RPM", unit = "rpm",
         min = 0f, max = 7000f,
+        bytes = 2,
         parse = { d -> (256f * b(d, 0) + b(d, 1)) / 4f }
     )
     val VEHICLE_SPEED = PidDef(
@@ -108,6 +111,7 @@ object StandardPids {
     val MAF_AIRFLOW = PidDef(
         command = "0110", name = "MAF Air Flow", unit = "g/s",
         min = 0f, max = 655f,
+        bytes = 2,
         parse = { d -> (256f * b(d, 0) + b(d, 1)) / 100f }
     )
     val THROTTLE_POS = PidDef(
@@ -118,6 +122,7 @@ object StandardPids {
     val RUN_TIME = PidDef(
         command = "011F", name = "Engine Runtime", unit = "s",
         min = 0f, max = 65535f,
+        bytes = 2,
         parse = { d -> 256f * b(d, 0) + b(d, 1) }
     )
     val FUEL_LEVEL = PidDef(
@@ -133,11 +138,13 @@ object StandardPids {
     val CATALYST_TEMP_B1S1 = PidDef(
         command = "013C", name = "Catalyst Temp B1S1", unit = "°C",
         min = -40f, max = 1200f,
+        bytes = 2,
         parse = { d -> (256f * b(d, 0) + b(d, 1)) / 10f - 40f }
     )
     val MODULE_VOLTAGE = PidDef(
         command = "0142", name = "Module Voltage", unit = "V",
         min = 0f, max = 65f,
+        bytes = 2,
         parse = { d -> (256f * b(d, 0) + b(d, 1)) / 1000f }
     )
     val AMBIENT_TEMP = PidDef(
@@ -208,7 +215,7 @@ object ToyotaHybridPids {
 
     val HV_VOLTAGE = ToyotaPidDef(
         ecuAddress = HV, command = "2181", name = "HV Voltage", unit = "V",
-        min = 100f, max = 220f,
+        min = 100f, max = 220f, everyCycles = 3,
         parse = { d -> require(d.size >= 24); u16(d, 22) / 10f },
         notes = "2181 bytes 22-23 / 10 — verified (= sum of blocks)",
     )
@@ -222,7 +229,7 @@ object ToyotaHybridPids {
 
     val HV_INTAKE_TEMP = ToyotaPidDef(
         ecuAddress = HV, command = "2187", name = "HV Intake Temp", unit = "°C",
-        min = -20f, max = 60f, everyCycles = 8,
+        min = -20f, max = 60f, everyCycles = 20,
         parse = { d -> require(d.size >= 2); toyotaTemp(d, 0) },
         notes = "2187 bytes 0-1 — battery cooling air",
     )
@@ -230,7 +237,7 @@ object ToyotaHybridPids {
     /** Hottest of the three pack sensors (what matters for battery health). */
     val HV_TEMP = ToyotaPidDef(
         ecuAddress = HV, command = "2187", name = "HV Battery Temp", unit = "°C",
-        min = -20f, max = 60f, everyCycles = 8,
+        min = -20f, max = 60f, everyCycles = 20,
         parse = { d -> require(d.size >= 8); maxOf(toyotaTemp(d, 2), toyotaTemp(d, 4), toyotaTemp(d, 6)) },
         notes = "2187 max(TB1, TB2, TB3)",
     )
@@ -238,7 +245,7 @@ object ToyotaHybridPids {
     val HV_TEMPS = (1..3).map { n ->
         ToyotaPidDef(
             ecuAddress = HV, command = "2187", name = "HV Temp TB$n", unit = "°C",
-            min = -20f, max = 60f, everyCycles = 8,
+            min = -20f, max = 60f, everyCycles = 20,
             parse = { d -> require(d.size >= 8); toyotaTemp(d, n * 2) },
         )
     }
@@ -246,25 +253,40 @@ object ToyotaHybridPids {
     val HV_BLOCKS = (1..10).map { n ->
         ToyotaPidDef(
             ecuAddress = HV, command = "2181", name = "HV Block $n", unit = "V",
-            min = 12f, max = 19f,
+            min = 12f, max = 19f, everyCycles = 3,
             parse = { d -> require(d.size >= 20); blockVolts(d, n - 1) },
         )
     }
 
     val MG1_SPEED = ToyotaPidDef(
         ecuAddress = HV, command = "2161", name = "MG1 Speed", unit = "rpm",
-        min = -10000f, max = 10000f,
+        min = -10000f, max = 10000f, everyCycles = 12,
         parse = { d -> require(d.size >= 5); u16(d, 3) - 32768f },
         notes = "2161 bytes 3-4 − 32768",
     )
 
     val MG2_SPEED = ToyotaPidDef(
         ecuAddress = HV, command = "2162", name = "MG2 Speed", unit = "rpm",
-        min = -10000f, max = 10000f,
+        min = -10000f, max = 10000f, everyCycles = 12,
         parse = { d -> require(d.size >= 5); u16(d, 3) - 32768f },
         notes = "2162 bytes 3-4 − 32768",
     )
 
+    /** Yaris 3 100h fuel tank capacity, litres. */
+    const val TANK_LITRES = 36f
+
+    /**
+     * Fuel level from the combination meter (7C0, answers on 7C8). The car does not
+     * support standard PID 012F (absent from the 0120 bitmask, "NO DATA").
+     * 2129 → 61 29 A, A / 2 = litres in the tank. Seen on the car 01/12/2026: A = 0x16 (11 L).
+     */
+    val FUEL_LEVEL = ToyotaPidDef(
+        ecuAddress = "7C0", command = "2129", name = "Fuel Level", unit = "%",
+        min = 0f, max = 100f, everyCycles = 40,
+        parse = { d -> require(d.isNotEmpty()); (b(d, 0) / 2f / TANK_LITRES * 100f).coerceAtMost(100f) },
+        notes = "7C0 2129, A / 2 = litres, / $TANK_LITRES L tank",
+    )
+
     val ALL: List<ToyotaPidDef> =
-        listOf(HV_VOLTAGE, HV_CURRENT, HV_TEMP, HV_INTAKE_TEMP, MG1_SPEED, MG2_SPEED) + HV_TEMPS + HV_BLOCKS
+        listOf(HV_VOLTAGE, HV_CURRENT, HV_TEMP, HV_INTAKE_TEMP, MG1_SPEED, MG2_SPEED, FUEL_LEVEL) + HV_TEMPS + HV_BLOCKS
 }

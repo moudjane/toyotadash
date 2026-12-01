@@ -16,6 +16,7 @@ import com.moudjane.toyotadash.core.dash.DriveSelect
 import com.moudjane.toyotadash.core.dash.openSession
 import com.moudjane.toyotadash.core.elm.ObdDriver
 import com.moudjane.toyotadash.data.bluetooth.BluetoothRepository
+import com.moudjane.toyotadash.data.trip.TripRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,9 +71,12 @@ class DashService : Service() {
                     var volts: Float? = null
                     DashPoller(driver, pids).run { snap ->
                         volts = snap.adapterVoltage ?: volts
-                        DashHub.update(DashValues.from(snap.standard, snap.toyota, volts, DriveSelect.UNKNOWN))
+                        val values = DashValues.from(snap.standard, snap.toyota, volts, DriveSelect.UNKNOWN)
+                        DashHub.update(values)
+                        TripRecorder.frame(applicationContext, values)
                     }
                 } finally {
+                    TripRecorder.finish()
                     driver.close()
                 }
             } catch (e: CancellationException) {

@@ -39,6 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.moudjane.toyotadash.data.trip.TripRecorder
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,11 +86,11 @@ import kotlin.math.roundToInt
  * The "≡" button opens the raw PID grid (and the disconnect action).
  */
 @Composable
-fun ObdDashboardScreen(state: ObdUiState, vm: ObdViewModel) {
+fun ObdDashboardScreen(state: ObdUiState, vm: ObdViewModel, onOpenTrips: () -> Unit = {}) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Flat.bg)) {
-        Cockpit(state, onOpenDetails = { showDetails = true })
+        Cockpit(state, onOpenDetails = { showDetails = true }, onOpenTrips = onOpenTrips)
 
         AnimatedVisibility(
             visible = showDetails,
@@ -131,12 +133,12 @@ private val HybridState.color: Color get() = when (this) {
  *   MOTEUR 82 °C · PÉDALE 30 % · …       energy, last minute
  */
 @Composable
-private fun Cockpit(s: ObdUiState, onOpenDetails: () -> Unit) {
+private fun Cockpit(s: ObdUiState, onOpenDetails: () -> Unit, onOpenTrips: () -> Unit) {
     val rpm      = s.std("010C")
     val speed    = s.std("010D")
     val pedal    = s.std("0149") ?: s.std("0111")
     val coolant  = s.std("0105")
-    val fuel     = s.std("012F")
+    val fuel     = s.std("012F") ?: s.toyota("Fuel Level")
     val load     = s.std("0104")
     val ambient  = s.std("0146")
     val volts12  = s.std("0142") ?: s.adapterVoltage
@@ -163,7 +165,7 @@ private fun Cockpit(s: ObdUiState, onOpenDetails: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Flat.bg).padding(horizontal = 36.dp, vertical = 16.dp)) {
-        StatusLine(s, ambient = ambient, volts12 = volts12, onOpenDetails = onOpenDetails)
+        StatusLine(s, ambient = ambient, volts12 = volts12, onOpenDetails = onOpenDetails, onOpenTrips = onOpenTrips)
 
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // ── Left: speed + power
@@ -500,7 +502,7 @@ private fun FlatEnergyChart(history: List<Float>, modifier: Modifier = Modifier,
 // ── Status line ────────────────────────────────────────────────────────────
 
 @Composable
-private fun StatusLine(s: ObdUiState, ambient: Float?, volts12: Float?, onOpenDetails: () -> Unit) {
+private fun StatusLine(s: ObdUiState, ambient: Float?, volts12: Float?, onOpenDetails: () -> Unit, onOpenTrips: () -> Unit) {
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
         initialValue = 0.3f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse",
@@ -530,6 +532,15 @@ private fun StatusLine(s: ObdUiState, ambient: Float?, volts12: Float?, onOpenDe
                 Text("%.1f V".format(it), color = if (it < 12.2f) Dash.amber else Dash.textDim, fontSize = 15.sp, style = Tnum)
                 Spacer(Modifier.width(16.dp))
             }
+            // Live distance of the trip being recorded; tap to open the trip history.
+            val trip by TripRecorder.current.collectAsState()
+            Text(
+                trip?.let { "TRAJET  " + "%.1f km".format(it.distanceKm) } ?: "TRAJETS",
+                color = Dash.textDim, fontSize = 13.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium, style = Tnum,
+                modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Flat.line, RoundedCornerShape(50))
+                    .clickable(onClick = onOpenTrips).padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+            Spacer(Modifier.width(10.dp))
             Text(
                 "≡", color = Dash.textDim, fontSize = 22.sp,
                 modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenDetails).padding(horizontal = 10.dp),

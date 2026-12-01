@@ -26,6 +26,20 @@ import com.moudjane.toyotadash.ui.obd.ConnectScreen
 import com.moudjane.toyotadash.ui.obd.ConnectionStatus
 import com.moudjane.toyotadash.ui.obd.ObdDashboardScreen
 import com.moudjane.toyotadash.ui.obd.ObdViewModel
+import com.moudjane.toyotadash.ui.trips.TripsScreen
+import com.moudjane.toyotadash.data.trip.FakeTrips
+import com.moudjane.toyotadash.data.trip.TripStore
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.moudjane.toyotadash.ui.theme.DashBackground
 import com.moudjane.toyotadash.ui.theme.ToyotaDashTheme
 
@@ -58,14 +72,26 @@ class MainActivity : ComponentActivity() {
                             obdVm.toggleSimulator()
                         }
                         if (debuggable && intent.getBooleanExtra("fakedongles", false)) obdVm.debugFakeDevices()
+                        if (debuggable && intent.getBooleanExtra("faketrips", false)) {
+                            withContext(Dispatchers.IO) { FakeTrips.generate(TripStore.get(applicationContext)) }
+                        }
                     }
+                    var showTrips by rememberSaveable { mutableStateOf(intent.getBooleanExtra("trips", false)) }
 
                     Box(Modifier.fillMaxSize().background(DashBackground)) {
-                        // Single screen: the OBD2 dashboard, or the dongle picker while not connected.
+                        // The OBD2 dashboard, or the dongle picker while not connected.
                         if (obdState.connectionStatus == ConnectionStatus.CONNECTED) {
-                            ObdDashboardScreen(state = obdState, vm = obdVm)
+                            ObdDashboardScreen(state = obdState, vm = obdVm, onOpenTrips = { showTrips = true })
                         } else {
-                            ConnectScreen(state = obdState, vm = obdVm)
+                            ConnectScreen(state = obdState, vm = obdVm, onOpenTrips = { showTrips = true })
+                        }
+                        // Trip history, over whichever screen is showing (the OBD session keeps running).
+                        AnimatedVisibility(
+                            visible = showTrips,
+                            enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 12 },
+                            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 12 },
+                        ) {
+                            TripsScreen(onClose = { showTrips = false })
                         }
                     }
                 }

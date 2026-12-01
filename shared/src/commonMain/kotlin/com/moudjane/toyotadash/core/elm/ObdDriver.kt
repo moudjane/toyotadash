@@ -17,6 +17,14 @@ class ObdDriver(private val transport: ElmTransport) {
     /** Last header set with ATSH, to skip redundant commands (each costs a BLE round trip). */
     private var currentHeader: String? = null
 
+    /**
+     * Number of CAN frames each command's answer takes, learnt from its first reply (key =
+     * header + command). Appending that count to the request ("2198" → "21982") makes the
+     * ELM327 return as soon as the answer is complete, instead of waiting out its timeout in
+     * case another ECU replies: ~30 % less time per request, measured on the car.
+     */
+    private val frameCounts = HashMap<String, Int>()
+
     // ── Init ─────────────────────────────────────────────────────────────────
 
     /** Mandatory ELM327 init sequence before any OBD2 communication. Returns true on success. */
@@ -29,7 +37,12 @@ class ObdDriver(private val transport: ElmTransport) {
         sendRaw("ATH0")  // Headers off — hides CAN addresses in responses
         sendRaw("ATAT1") // Adaptive timing — shorter waits once the ECU timing is learnt
         sendRaw("ATSP0") // Auto-detect OBD2 protocol (ISO 15765-4 CAN for Toyota)
+        // Listen to every diagnostic answer, 7C0-7FF (engine 7E8, hybrid 7EA, meter 7C8…),
+        // once for all: switching ECU then costs a single ATSH instead of ATSH + ATCRA.
+        sendRaw("ATCF 7C0")
+        sendRaw("ATCM 7C0")
         currentHeader = null
+        frameCounts.clear()
         true
     } catch (e: CancellationException) {
         throw e
@@ -72,10 +85,20 @@ class ObdDriver(private val transport: ElmTransport) {
 
     // ── PID read ─────────────────────────────────────────────────────────────
 
-    /** Sends an OBD2 command (e.g. "0105") and returns the raw response, or null on error. */
+    /**
+     * Sends an OBD2 command (e.g. "0105") and returns the raw response, or null on error.
+     * Once the size of the answer is known, the request carries it (see [frameCounts]).
+     */
     suspend fun readPid(command: String): String? {
-        val raw = sendRaw(command)
-        return if (ElmResponse.isError(raw)) null else raw
+        val key = "$currentHeader $command"
+        val frames = frameCounts[key]
+        val raw = sendRaw(if (frames != null) command + frames.toString(16).uppercase() else command)
+        if (ElmResponse.isError(raw)) {
+            frameCounts.remove(key) // relearn: maybe the answer changed shape
+            return null
+        }
+        if (frames == null) ElmResponse.frameCount(raw)?.takeIf { it in 1..15 }?.let { frameCounts[key] = it }
+        return raw
     }
 
     // ── ECU targeting (Toyota enhanced) ──────────────────────────────────────
@@ -83,12 +106,12 @@ class ObdDriver(private val transport: ElmTransport) {
     /** Sets the CAN header to target a specific ECU for subsequent commands. */
     suspend fun setHeader(address: String) {
         if (currentHeader == address) return
-        sendRaw("ATSH $address")
-        // Listen only to that ECU's answers (request + 8, e.g. 7E2 → 7EA). The default
-        // filter only accepts 7E8-7EF, so ECUs like 7C0 would never be heard otherwise.
-        sendRaw(receiveFilterFor(address))
+        sendRaw("ATSH $address") // answers are already accepted by the 7C0-7FF filter (initialize)
         currentHeader = address
     }
+
+    /** ECU currently addressed (null before the first [setHeader]). */
+    val header: String? get() = currentHeader
 
     /** Resets the header back to the standard broadcast address (7DF). */
     suspend fun resetHeader() = setHeader("7DF")
@@ -124,10 +147,6 @@ class ObdDriver(private val transport: ElmTransport) {
         /** Silence after which the dongle is considered gone (ATZ can take ~1 s, ECUs less). */
         const val ANSWER_TIMEOUT_MS = 8000L
         private val VOLTS = Regex("""(\d+(\.\d+)?)\s*V""")
-
-        /** "ATCRA 7EA" for ECU 7E2; plain "ATCRA" (accept all) for the 7DF broadcast. */
-        fun receiveFilterFor(address: String): String =
-            if (address == "7DF") "ATCRA" else "ATCRA " + (address.toInt(16) + 8).hex(3)
 
         /** PID numbers flagged in a 4-byte "supported PIDs" bitmask starting at [base]. */
         fun supportedInBlock(data: ByteArray, base: Int): Set<String> {

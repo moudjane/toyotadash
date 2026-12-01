@@ -16,6 +16,7 @@ import com.moudjane.toyotadash.core.pid.PidDef
 import com.moudjane.toyotadash.data.bluetooth.BluetoothRepository
 import com.moudjane.toyotadash.data.bluetooth.BtDevice
 import com.moudjane.toyotadash.data.canbus.CanBusKeys
+import com.moudjane.toyotadash.data.trip.TripRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -154,6 +155,7 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         readingJob?.cancel()
+        TripRecorder.finish()
         closeLink()
         _state.update {
             it.copy(
@@ -182,6 +184,7 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         readingJob?.cancel()
+        TripRecorder.finish()
         scanJob?.cancel()
         closeLink()
     }
@@ -199,6 +202,7 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
         readingJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 DashPoller(d, standardPids).run { snap ->
+                    snap.refreshHz?.let { android.util.Log.d("ObdPoll", "%.2f Hz".format(it)) }
                     val s = _state.updateAndGet {
                         it.copy(
                             standardReadings = snap.standard,
@@ -208,11 +212,14 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     // Share the live frame with the Android Auto cockpit (and any other surface).
-                    DashHub.update(DashValues.from(s.standardReadings, s.toyotaReadings, s.adapterVoltage, s.driveSelect))
+                    val values = DashValues.from(s.standardReadings, s.toyotaReadings, s.adapterVoltage, s.driveSelect)
+                    DashHub.update(values)
+                    TripRecorder.frame(getApplication(), values)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                TripRecorder.finish()
                 closeLink()
                 _state.update {
                     it.copy(

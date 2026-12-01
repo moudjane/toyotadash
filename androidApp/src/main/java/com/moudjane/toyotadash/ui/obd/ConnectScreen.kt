@@ -73,7 +73,7 @@ private fun requiredBtPermissions(): Array<String> =
  *   [ Reconnecter NORAUTO… ]  Mode démo        …
  */
 @Composable
-fun ConnectScreen(state: ObdUiState, vm: ObdViewModel) {
+fun ConnectScreen(state: ObdUiState, vm: ObdViewModel, onOpenTrips: () -> Unit = {}) {
     val context = LocalContext.current
     fun granted() = requiredBtPermissions().all {
         context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
@@ -158,6 +158,8 @@ fun ConnectScreen(state: ObdUiState, vm: ObdViewModel) {
                     SecondaryButton(if (state.isSimulated) "Arrêter la démo" else "Mode démo", enabled = !connecting) {
                         vm.toggleSimulator()
                     }
+                    Spacer(Modifier.width(14.dp))
+                    SecondaryButton("Trajets", enabled = true, onClick = onOpenTrips)
                 }
             }
 

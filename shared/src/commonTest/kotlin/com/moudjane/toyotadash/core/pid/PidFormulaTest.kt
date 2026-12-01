@@ -44,6 +44,12 @@ class PidFormulaTest {
         assertEquals(-1000f, toyota(ToyotaHybridPids.MG2_SPEED, "61620000007C18"), 0.01f)
     }
 
+    @Test fun `fuel level from the combination meter`() {
+        // Read on the car 01/12/2026: 0x16 = 22 → 11 L of a 36 L tank.
+        assertEquals(30.56f, toyota(ToyotaHybridPids.FUEL_LEVEL, "612916"), 0.01f)
+        assertFalse(decode(ToyotaHybridPids.FUEL_LEVEL, "7F2112").isOk)
+    }
+
     @Test fun `short or missing answers are not ok`() {
         assertFalse(decode(ToyotaHybridPids.HV_VOLTAGE, Frames.HV_2198).isOk)
         assertFalse(decode(ToyotaHybridPids.HV_VOLTAGE, null).isOk)

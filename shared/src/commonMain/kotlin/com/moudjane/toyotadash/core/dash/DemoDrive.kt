@@ -31,6 +31,7 @@ object DemoDrive {
             sim("010F", "Intake Air Temp",    "°C",   24f),
             sim("0111", "Throttle Position",  "%",    12f + 70f * phase),
             sim("0149", "Accel Pedal D",      "%",    10f + 75f * phase),
+            sim("0110", "MAF Air Flow",       "g/s",  if (engineOn) 2f + 9f * phase else 0f),
             sim("0142", "Module Voltage",     "V",    14.1f),
             sim("0146", "Ambient Temp",       "°C",   17f),
             sim("013C", "Catalyst Temp B1S1", "°C",   520f + 80f * phase),

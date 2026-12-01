@@ -21,8 +21,24 @@ data class DashValues(
     val state: HybridState,
     val flows: EnergyFlows,
     val driveSelect: DriveSelect,
+    val fuelRate: Float? = null,   // petrol flow, L/h (0 when the engine is off)
 ) {
     companion object {
+        /** Stoichiometric air/fuel ratio of petrol, and petrol density (g/L). */
+        private const val AFR = 14.7f
+        private const val PETROL_G_PER_L = 740f
+
+        /**
+         * Petrol flow from the MAF sensor: air g/s ÷ AFR = fuel g/s → L/h. The 1NZ-FXE runs at
+         * stoichiometry nearly all the time, so this is within a few % of the real burn.
+         * Engine stopped (EV) = 0, even if a stale MAF value is still around.
+         */
+        fun fuelRateLh(rpm: Float?, mafGs: Float?): Float? = when {
+            rpm != null && rpm < 200f -> 0f
+            mafGs == null -> null
+            else -> mafGs / AFR / PETROL_G_PER_L * 3600f
+        }
+
         fun from(
             standard: List<PidReading>,
             toyota: List<PidReading>,
@@ -41,7 +57,7 @@ data class DashValues(
                 rpm = rpm,
                 pedal = std("0149") ?: std("0111"),
                 coolant = std("0105"),
-                fuel = std("012F"),
+                fuel = std("012F") ?: hv("Fuel Level"),
                 ambient = std("0146"),
                 volts12 = std("0142") ?: adapterVoltage,
                 soc = std("015B"),
@@ -53,6 +69,7 @@ data class DashValues(
                 state = HybridState.from(rpm, speed, hvAmp),
                 flows = EnergyFlows.from(rpm, speed, hvAmp),
                 driveSelect = driveSelect,
+                fuelRate = fuelRateLh(rpm, std("0110")),
             )
         }
     }

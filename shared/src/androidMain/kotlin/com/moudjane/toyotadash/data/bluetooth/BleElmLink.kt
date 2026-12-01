@@ -113,6 +113,9 @@ class BleElmLink(private val context: Context) {
                 }
                 onLog("Using notify=${notify.uuid} write=${write.uuid}")
                 writeChar = write
+                // Shortest connection interval (7.5-15 ms instead of 30-50 ms): every OBD request
+                // is a write + a notification, so this directly sets the polling rate.
+                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 g.setCharacteristicNotification(notify, true)
                 val cccd = notify.getDescriptor(CCCD)
                 if (cccd == null) { ready.countDown(); return }
@@ -156,9 +159,11 @@ class BleElmLink(private val context: Context) {
     fun write(data: ByteArray) {
         val g = gatt ?: throw IOException("Not connected")
         val c = writeChar ?: throw IOException("Not connected")
-        c.writeType = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0)
-            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        // Without response when the dongle allows it: no wait for the ATT acknowledgement (one
+        // connection interval less per request). Commands fit in one 20-byte chunk anyway.
+        c.writeType = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
         var off = 0
         while (off < data.size) {

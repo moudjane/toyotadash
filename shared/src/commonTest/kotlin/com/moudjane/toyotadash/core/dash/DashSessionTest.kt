@@ -22,6 +22,22 @@ class DashSessionTest {
         assertEquals(2, steps.size)
     }
 
+    @Test fun `each PID is routed to the ECU that answers it and hybrid first`() = runTest {
+        var header = "7DF"
+        val elm = FakeElm { cmd ->
+            if (cmd.startsWith("ATSH ")) header = cmd.removePrefix("ATSH ")
+            when {
+                cmd != "0100" -> FakeElm.defaultAnswer(cmd)
+                header == "7E0" -> "4100" + "08080000" // engine: 05 and 0D
+                header == "7E2" -> "4100" + "00080000" // hybrid: 0D only
+                else -> "4100" + "08080000"            // broadcast: union
+            }
+        }
+        val pids = openSession(ObdDriver(elm))
+        // 0D answered by both → hybrid ECU (no switch in the fast loop); 05 only by the engine.
+        assertEquals(mapOf("0105" to "7E0", "010D" to "7E2"), pids.associate { it.command to it.ecu })
+    }
+
     @Test fun `silent car gives a clear error`() = runTest {
         val error = runCatching { openSession(ObdDriver(FakeElm())) }.exceptionOrNull()
         assertTrue(error is ElmException && "READY" in error.message.orEmpty())
