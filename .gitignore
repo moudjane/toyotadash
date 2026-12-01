@@ -43,3 +43,6 @@ Thumbs.db
 # ---- Personal working notes ----
 SITUATION.md
 TODO.md
+
+# ---- Claude Code personal settings ----
+.claude/settings.local.json
