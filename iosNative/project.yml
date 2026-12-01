@@ -1,0 +1,54 @@
+# Native iPhone app for ToyotaDash: pure Swift (no Kotlin), SwiftUI + Liquid Glass, iOS 26.1+.
+# Generate the Xcode project with `xcodegen` in this folder, then open ToyotaDash.xcodeproj.
+name: ToyotaDash
+options:
+  bundleIdPrefix: com.moudjane
+  deploymentTarget:
+    iOS: "26.1"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  ToyotaDash:
+    type: application
+    platform: iOS
+    sources:
+      - ToyotaDash
+    info:
+      path: ToyotaDash/Info.plist
+      properties:
+        CFBundleDisplayName: ToyotaDash
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSBluetoothAlwaysUsageDescription: "ToyotaDash se connecte au dongle OBD2 Bluetooth pour lire les données de la voiture."
+        # Keeps the OBD session (and the trip recording) alive when the screen locks.
+        UIBackgroundModes: [bluetooth-central]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moudjane.toyotadash.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  ToyotaDashTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ToyotaDashTests
+    dependencies:
+      - target: ToyotaDash
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ToyotaDash:
+    build:
+      targets:
+        ToyotaDash: all
+        ToyotaDashTests: [test]
+    test:
+      targets:
+        - ToyotaDashTests
