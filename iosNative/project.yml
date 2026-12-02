@@ -1,10 +1,10 @@
-# Native iPhone app for ToyotaDash: pure Swift (no Kotlin), SwiftUI + Liquid Glass, iOS 26.1+.
+# Native iPhone app for ToyotaDash: pure Swift (no Kotlin), SwiftUI + Liquid Glass, iOS 27+, built with Xcode 27.
 # Generate the Xcode project with `xcodegen` in this folder, then open ToyotaDash.xcodeproj.
 name: ToyotaDash
 options:
   bundleIdPrefix: com.moudjane
   deploymentTarget:
-    iOS: "26.1"
+    iOS: "27.0"
 settings:
   base:
     SWIFT_VERSION: "6.0"

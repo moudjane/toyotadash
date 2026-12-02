@@ -1,6 +1,6 @@
 # ToyotaDash for iPhone (native)
 
-Pure Swift version of ToyotaDash: SwiftUI with Liquid Glass, iOS 26.1+. No Kotlin, no CarPlay.
+Pure Swift version of ToyotaDash: SwiftUI with Liquid Glass, iOS 27+. No Kotlin, no CarPlay.
 It talks to the same BLE ELM327 dongle as the Android app and ports its OBD logic
 (see [../docs/OBD2.md](../docs/OBD2.md)).
 
@@ -14,7 +14,7 @@ It talks to the same BLE ELM327 dongle as the Android app and ports its OBD logi
 
 ## Build
 
-Requirements: Xcode 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: Xcode 27+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 cd iosNative

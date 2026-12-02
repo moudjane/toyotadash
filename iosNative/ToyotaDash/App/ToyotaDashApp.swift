@@ -7,7 +7,10 @@ struct ToyotaDashApp: App {
     @State private var model: AppModel
 
     init() {
-        let container = try! ModelContainer(for: Trip.self)
+        // Unit tests run inside the app: keep their trips in memory, never in the real store.
+        let underTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let container = try! ModelContainer(for: Trip.self,
+                                            configurations: ModelConfiguration(isStoredInMemoryOnly: underTests))
         self.container = container
         let model = AppModel(context: container.mainContext)
         _model = State(initialValue: model)
